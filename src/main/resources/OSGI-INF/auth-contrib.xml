@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<component name="org.nuxeo.ecm.platform.login.shared.secret">
+   <extension
+      target="org.nuxeo.ecm.platform.ui.web.auth.service.PluggableAuthenticationService"
+      point="authenticators">
+      <authenticationPlugin
+              name="SHARED_SECRET_AUTH"
+              enabled="true"
+              class="org.nuxeo.ecm.platform.ui.web.auth.portal.SharedSecretAuthenticator">
+       <parameters>
+         <parameter name="secret">secret</parameter>
+       </parameters>
+      </authenticationPlugin>
+  </extension>
+  
+  <extension
+      target="org.nuxeo.ecm.platform.ui.web.auth.service.PluggableAuthenticationService"
+      point="specificChains">
+
+    <specificAuthenticationChain name="ndriveBind">
+        <urlPatterns>
+            <url>(.*)/authentication/token.*</url>
+        </urlPatterns>
+
+        <replacementChain>
+            <plugin>SHARED_SECRET_AUTH</plugin>
+            <plugin>BASIC_AUTH</plugin>
+        </replacementChain>
+    </specificAuthenticationChain>
+
+  </extension>
+  
+</component>
