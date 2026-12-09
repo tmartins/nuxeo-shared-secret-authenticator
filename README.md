@@ -1,0 +1,1 @@
+# nuxeo-shared-secret-authenticator
