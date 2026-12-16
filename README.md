@@ -1,7 +1,7 @@
 # Nuxeo Shared Secret Authenticator
 
-An authentication plugin for Nuxeo that accepts a shared secret in the password
-field of HTTP Basic authentication.
+An authentication plugin for Nuxeo that accepts a timestamped shared-secret
+token in the password field of HTTP Basic authentication.
 
 The bundle defines:
 
@@ -18,16 +18,28 @@ decodes the Base64-encoded credentials.
 The expected format is:
 
 ```text
-Authorization: Basic base64(username:shared-secret)
+Authorization: Basic base64(username/timestamp:token)
 ```
 
-For example, with the username `john` and secret `secret`, the decoded credential
-is `john:secret`.
+For example, the decoded credential has this shape:
 
-If the password portion exactly matches the configured secret, the plugin
-returns a `UserIdentificationInfo` for the supplied username. The username
-is therefore not authenticated against an existing Nuxeo account or password;
-Nuxeo uses the username supplied in the Basic authentication value.
+```text
+john/1735689600000:<base64-encoded-digest>
+```
+
+The token is the Base64-encoded digest of `secret:timestamp`, using the
+configured digest algorithm:
+
+```text
+token = Base64(digest(secret + ":" + timestamp))
+```
+
+The plugin validates that the username and timestamp are present, recalculates
+the token with the configured secret and digest algorithm, and verifies that
+the timestamp is no more than `maxAge` seconds old. On success, it returns a
+`UserIdentificationInfo` for the username. The username is therefore not
+authenticated against an existing Nuxeo account or password; Nuxeo uses the
+username supplied in the Basic authentication value.
 
 ## Configuration
 
@@ -41,6 +53,8 @@ The default configuration is in
         class="org.nuxeo.ecm.platform.ui.web.auth.portal.SharedSecretAuthenticator">
   <parameters>
     <parameter name="secret">secret</parameter>
+    <parameter name="maxAge">300</parameter>
+    <parameter name="digestAlgorithm">SHA-512</parameter>
   </parameters>
 </authenticationPlugin>
 ```
@@ -50,15 +64,18 @@ authenticated client. The `secret` parameter is read by
 [`SharedSecretAuthenticator`](src/main/java/org/nuxeo/ecm/platform/ui/web/auth/portal/SharedSecretAuthenticator.java)
 during plugin initialization.
 
+The optional parameters are:
+
+- `maxAge`: maximum age of the timestamp, in seconds. The default is 3600
+  seconds (one hour).
+- `digestAlgorithm`: Java `MessageDigest` algorithm used to generate the token.
+  The default is `MD5`; the default XML contribution uses `SHA-512`.
+
 > **Security warning:** the XML contribution currently uses `secret` as the
 > default value. Replace it before deploying the bundle. Always use HTTPS, keep
 > the secret out of source control and client-side code, and rotate it when
-> access is revoked.
-
-The bundle also currently logs the complete `Authorization` header at error
-level. This can expose credentials and shared secrets in Nuxeo logs. It should
-not be enabled in a production environment until that logging is removed or
-replaced with sanitized diagnostic logging.
+> access is revoked. Debug logging can include authentication values, so keep
+> shared-secret debug logging disabled in production.
 
 ## Authentication chain
 
@@ -79,21 +96,34 @@ Nuxeo's standard `BASIC_AUTH` plugin.
 
 ## Example
 
-Generate a Basic authentication header with your username and secret:
+The client must include a current Unix timestamp in milliseconds in the
+username field and calculate the token from the shared secret and that same
+timestamp. For example, using `john`, `1735689600000`, secret
+`change-me-in-production`, and `SHA-512`:
 
 ```bash
-printf 'john:change-me-in-production' | base64
+# The expected token value depends on the timestamp and shared secret.
+printf 'change-me-in-production:1735689600000' |
+  openssl dgst -sha512 -binary |
+  base64
 ```
 
-Then send a request through the configured token URL, for example:
+Use the generated digest as the password and send the username and timestamp
+in `username/timestamp` form:
 
 ```bash
-curl -H "Authorization: Basic <base64-credentials>" \
+curl -H "Authorization: Basic <base64(username/timestamp:token)>" \
      "https://nuxeo.example.com/nuxeo/authentication/token"
 ```
 
-Replace `<base64-credentials>` with the complete Base64 value generated for
-`username:secret`.
+The complete Basic credential must therefore be Base64-encoded:
+
+```text
+base64("john/1735689600000:<base64-token>")
+```
+
+The timestamp must remain synchronized between the client and server. The
+configured `maxAge` should account for normal clock drift and request latency.
 
 ## Build
 
@@ -117,12 +147,12 @@ your Nuxeo installation.
 
 ## Tests
 
-The test suite is minimal:
+Run the test suite with:
 
 ```bash
 mvn test
 ```
 
-At present,
-[`SharedSecretAuthenticatorTest`](src/test/java/org/nuxeo/SharedSecretAuthenticatorTest.java)
-is a placeholder and does not implement authentication assertions.
+The tests cover token validation, timestamp age, digest algorithm selection,
+and Basic authentication request handling in
+[`SharedSecretAuthenticatorTest`](src/test/java/org/nuxeo/ecm/platform/ui/web/auth/portal/SharedSecretAuthenticatorTest.java).

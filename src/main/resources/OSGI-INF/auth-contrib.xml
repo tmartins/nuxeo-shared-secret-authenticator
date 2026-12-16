@@ -9,6 +9,8 @@
               class="org.nuxeo.ecm.platform.ui.web.auth.portal.SharedSecretAuthenticator">
        <parameters>
          <parameter name="secret">secret</parameter>
+         <parameter name="maxAge">300</parameter>
+         <parameter name="digestAlgorithm">SHA-512</parameter>
        </parameters>
       </authenticationPlugin>
   </extension>
