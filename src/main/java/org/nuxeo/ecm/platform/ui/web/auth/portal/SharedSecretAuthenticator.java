@@ -1,5 +1,5 @@
 /*
- * (C) Copyright 2026-2026 Nuxeo SA (http://nuxeo.com/) and others.
+ * (C) Copyright 2006-2026 Nuxeo SA (http://nuxeo.com/) and others.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,17 +14,22 @@
  * limitations under the License.
  *
  * Contributors:
- *     Nuxeo - initial API and implementation
+ *     Thierry Martins
  */
 package org.nuxeo.ecm.platform.ui.web.auth.portal;
 
 import static org.nuxeo.ecm.platform.ui.web.auth.NXAuthConstants.PASSWORD_KEY;
 import static org.nuxeo.ecm.platform.ui.web.auth.NXAuthConstants.USERNAME_KEY;
 
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
-import org.apache.commons.codec.binary.Base64;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.nuxeo.ecm.platform.api.login.UserIdentificationInfo;
@@ -39,11 +44,25 @@ public class SharedSecretAuthenticator implements NuxeoAuthenticationPlugin {
 
     public static final String SECRET_KEY_NAME = "secret";
 
+    public static final String MAX_AGE_KEY_NAME = "maxAge";
+
+    public static final String DIGEST_ALGORITHM_KEY_NAME = "digestAlgorithm";
+
+    public static final String DIGEST_ALGORITHM_DEFAULT = "MD5";
+
+    private static final String TOKEN_SEP = ":";
+
+    private static final String USERNAME_SEP = "/";
+
     protected String usernameKey = USERNAME_KEY;
 
     protected String passwordKey = PASSWORD_KEY;
 
     private String secret = "secret";
+
+    private long maxAge = Duration.ofHours(1).toSeconds();
+
+    protected String digestAlgorithm = DIGEST_ALGORITHM_DEFAULT;
 
     @Override
     public List<String> getUnAuthenticatedURLPrefix() {
@@ -63,23 +82,27 @@ public class SharedSecretAuthenticator implements NuxeoAuthenticationPlugin {
     @Override
     public UserIdentificationInfo handleRetrieveIdentity(HttpServletRequest httpRequest,
             HttpServletResponse httpResponse) {
-        
-        log.error("Entering SharedSecretAuthenticator");
+
+        log.debug("Entering SharedSecretAuthenticator");
 
         String auth = httpRequest.getHeader("authorization");
-        log.error("Auth header value = " + auth);
+        log.debug("Auth header value = " + auth);
 
         if (auth != null && auth.toLowerCase().startsWith("basic")) {
             int idx = auth.indexOf(' ');
             String b64userPassword = auth.substring(idx + 1);
-            byte[] clearUp = Base64.decodeBase64(b64userPassword);
+            byte[] clearUp = Base64.getDecoder().decode(b64userPassword);
             String userCredentials = new String(clearUp);
+            log.debug("user creds = " + userCredentials);
             int idxOfColon = userCredentials.indexOf(':');
+            int idxOfSlash = userCredentials.indexOf(USERNAME_SEP);
             if (idxOfColon > 0 && idxOfColon < userCredentials.length() - 1) {
-                String username = userCredentials.substring(0, idxOfColon);
+                String fullUsername = userCredentials.substring(0, idxOfColon);
                 String password = userCredentials.substring(idxOfColon + 1);
+                String username = fullUsername.substring(0, idxOfSlash);
+                String timestamp = fullUsername.substring(idxOfSlash + 1);
 
-                if (password != null && password.equals(secret)) {
+                if (password != null && validateToken(timestamp, password)) {
                     log.debug("Successfully use shared secret to authenticate " + username);
                     return new UserIdentificationInfo(username);
                 }
@@ -90,10 +113,47 @@ public class SharedSecretAuthenticator implements NuxeoAuthenticationPlugin {
 
     }
 
+    protected boolean validateToken(String ts, String token) {
+        // reconstruct the token
+        String clearToken = secret + TOKEN_SEP + ts;
+
+        byte[] hashedToken;
+        try {
+            hashedToken = MessageDigest.getInstance(digestAlgorithm).digest(clearToken.getBytes());
+        } catch (NoSuchAlgorithmException e) {
+            log.error("Invalid algorithm: {}", digestAlgorithm);
+            return false;
+        }
+        String base64HashedToken = Base64.getEncoder().encodeToString(hashedToken);
+
+        // check that tokens are the same => that we have the same shared key
+        if (!base64HashedToken.equals(token)) {
+            return false;
+        }
+
+        // check time stamp
+        long clientTS = Long.parseLong(ts);
+        long currentTS = (new Date()).getTime();
+
+        return (currentTS - clientTS) / 1000 <= maxAge;
+    }
+
     @Override
     public void initPlugin(Map<String, String> parameters) {
         if (parameters.containsKey(SECRET_KEY_NAME)) {
             secret = parameters.get(SECRET_KEY_NAME);
+        }
+        if (parameters.containsKey(MAX_AGE_KEY_NAME)) {
+            String maxAgeStr = parameters.get(MAX_AGE_KEY_NAME);
+            if (maxAgeStr != null && !maxAgeStr.equals("")) {
+                maxAge = Long.parseLong(maxAgeStr);
+            }
+        }
+        if (parameters.containsKey(DIGEST_ALGORITHM_KEY_NAME)) {
+            String algo = parameters.get(DIGEST_ALGORITHM_KEY_NAME);
+            if (StringUtils.isNotBlank(algo)) {
+                digestAlgorithm = algo;
+            }
         }
     }
 
