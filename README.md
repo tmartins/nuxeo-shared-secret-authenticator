@@ -98,7 +98,7 @@ Nuxeo's standard `BASIC_AUTH` plugin.
 ## Example
 
 The client must include a current Unix timestamp in milliseconds in the
-username field and calculate the token from the shared secret and that same
+password field and calculate the token from the shared secret and that same
 timestamp. For example, using `john`, `1735689600000`, secret
 `change-me-in-production`, and `SHA-512`:
 
