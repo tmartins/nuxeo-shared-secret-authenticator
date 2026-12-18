@@ -18,13 +18,13 @@ decodes the Base64-encoded credentials.
 The expected format is:
 
 ```text
-Authorization: Basic base64(username/timestamp:token)
+Authorization: Basic base64(username:timestamp/token)
 ```
 
 For example, the decoded credential has this shape:
 
 ```text
-john/1735689600000:<base64-encoded-digest>
+john:1735689600000/<base64-encoded-digest>
 ```
 
 The token is the Base64-encoded digest of `secret:timestamp`, using the
@@ -64,12 +64,13 @@ authenticated client. The `secret` parameter is read by
 [`SharedSecretAuthenticator`](src/main/java/org/nuxeo/ecm/platform/ui/web/auth/portal/SharedSecretAuthenticator.java)
 during plugin initialization.
 
-The optional parameters are:
+The parameters are:
 
-- `maxAge`: maximum age of the timestamp, in seconds. The default is 3600
-  seconds (one hour).
+- `secret`: shared secret used to calculate tokens.
+- `maxAge`: maximum age of the timestamp, in seconds. The default is 300
+  seconds (five minutes).
 - `digestAlgorithm`: Java `MessageDigest` algorithm used to generate the token.
-  The default is `MD5`; the default XML contribution uses `SHA-512`.
+  The default and default XML contribution use `SHA-512`.
 
 > **Security warning:** the XML contribution currently uses `secret` as the
 > default value. Replace it before deploying the bundle. Always use HTTPS, keep
@@ -108,18 +109,18 @@ printf 'change-me-in-production:1735689600000' |
   base64
 ```
 
-Use the generated digest as the password and send the username and timestamp
-in `username/timestamp` form:
+Use the generated digest as the password and send the username, timestamp,
+and token in `username:timestamp/token` form:
 
 ```bash
-curl -H "Authorization: Basic <base64(username/timestamp:token)>" \
+curl -H "Authorization: Basic <base64(username:timestamp/token)>" \
      "https://nuxeo.example.com/nuxeo/authentication/token"
 ```
 
 The complete Basic credential must therefore be Base64-encoded:
 
 ```text
-base64("john/1735689600000:<base64-token>")
+base64("john:1735689600000/<base64-token>")
 ```
 
 The timestamp must remain synchronized between the client and server. The
@@ -139,7 +140,7 @@ mvn clean package
 The generated bundle is written to:
 
 ```text
-target/nuxeo-shared-secret-authenticator-1.0-SNAPSHOT.jar
+target/nuxeo-shared-secret-authenticator-1.2-SNAPSHOT.jar
 ```
 
 Deploy that JAR as a Nuxeo bundle according to the deployment method used by

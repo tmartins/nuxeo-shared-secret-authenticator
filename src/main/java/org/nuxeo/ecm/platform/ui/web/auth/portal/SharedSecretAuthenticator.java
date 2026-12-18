@@ -48,11 +48,11 @@ public class SharedSecretAuthenticator implements NuxeoAuthenticationPlugin {
 
     public static final String DIGEST_ALGORITHM_KEY_NAME = "digestAlgorithm";
 
-    public static final String DIGEST_ALGORITHM_DEFAULT = "MD5";
+    public static final String DIGEST_ALGORITHM_DEFAULT = "SHA-512";
 
     private static final String TOKEN_SEP = ":";
 
-    private static final String USERNAME_SEP = "/";
+    private static final String TIMESTAMP_SEP = "/";
 
     protected String usernameKey = USERNAME_KEY;
 
@@ -60,7 +60,7 @@ public class SharedSecretAuthenticator implements NuxeoAuthenticationPlugin {
 
     private String secret = "secret";
 
-    private long maxAge = Duration.ofHours(1).toSeconds();
+    private long maxAge = Duration.ofMinutes(5).toSeconds();
 
     protected String digestAlgorithm = DIGEST_ALGORITHM_DEFAULT;
 
@@ -95,12 +95,12 @@ public class SharedSecretAuthenticator implements NuxeoAuthenticationPlugin {
             String userCredentials = new String(clearUp);
             log.debug("user creds = " + userCredentials);
             int idxOfColon = userCredentials.indexOf(':');
-            int idxOfSlash = userCredentials.indexOf(USERNAME_SEP);
             if (idxOfColon > 0 && idxOfColon < userCredentials.length() - 1) {
-                String fullUsername = userCredentials.substring(0, idxOfColon);
-                String password = userCredentials.substring(idxOfColon + 1);
-                String username = fullUsername.substring(0, idxOfSlash);
-                String timestamp = fullUsername.substring(idxOfSlash + 1);
+                String username = userCredentials.substring(0, idxOfColon);
+                String fullPassword = userCredentials.substring(idxOfColon + 1);
+                int idxOfSlash = fullPassword.indexOf(TIMESTAMP_SEP);
+                String timestamp = fullPassword.substring(0, idxOfSlash);
+                String password = fullPassword.substring(idxOfSlash + 1);
 
                 if (password != null && validateToken(timestamp, password)) {
                     log.debug("Successfully use shared secret to authenticate " + username);
@@ -108,9 +108,7 @@ public class SharedSecretAuthenticator implements NuxeoAuthenticationPlugin {
                 }
             }
         }
-
         return null;
-
     }
 
     protected boolean validateToken(String ts, String token) {
@@ -126,7 +124,7 @@ public class SharedSecretAuthenticator implements NuxeoAuthenticationPlugin {
         }
         String base64HashedToken = Base64.getEncoder().encodeToString(hashedToken);
 
-        // check that tokens are the same => that we have the same shared key
+        // check that tokens are the same => we have the same shared key
         if (!base64HashedToken.equals(token)) {
             return false;
         }

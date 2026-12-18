@@ -31,7 +31,7 @@ public class SharedSecretAuthenticatorTest {
         // first test with maxAge = 60s - will fail because the timestamp is older
         doTestTimestamp(Boolean.FALSE, "SHA-512", correctTS, token, "60");
         // define a maxAge 60s greater the duration between now and where the token was generated
-        String maxAge = Long.toString(System.currentTimeMillis() + 60 - Long.valueOf(correctTS));
+        String maxAge = Long.toString((System.currentTimeMillis() - Long.valueOf(correctTS))/1000 + 60);
         doTestTimestamp(Boolean.TRUE, "SHA-512", correctTS, token, maxAge);
         
     }
@@ -39,7 +39,7 @@ public class SharedSecretAuthenticatorTest {
     @Test
     public void testRequest() {
         HttpServletRequest request = mock(HttpServletRequest.class);
-        String BASIC_AUTH_TOKEN = "Basic amRvZS8xNzk3NDMyNjQ3MDEzOm1hK0ZTQlFQK0ZvVHU5Q1RCamhzWk93WUYzbUMwM2l3NXJMTlBTOHh2Qm44djUwRllwUklFci9seGJEcnVGRjBiMkp2U2lMV2JqaHo5dnRvMTZmTFdnPT0=";
+        String BASIC_AUTH_TOKEN = "Basic amRvZToxNzk3NDMyNjQ3MDEzL21hK0ZTQlFQK0ZvVHU5Q1RCamhzWk93WUYzbUMwM2l3NXJMTlBTOHh2Qm44djUwRllwUklFci9seGJEcnVGRjBiMkp2U2lMV2JqaHo5dnRvMTZmTFdnPT0=";
         when(request.getHeader("authorization")).thenReturn(BASIC_AUTH_TOKEN );
 
         SharedSecretAuthenticator authenticator = getAuthenticator(String.valueOf(Long.MAX_VALUE),
